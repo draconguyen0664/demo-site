@@ -1,10 +1,64 @@
 import { ArrowRightIcon, ContactIcon, SignOutIcon } from '../components/Icons'
 import { ContactModal } from '../components/ContactModal'
-import { categories, games, providers } from '../data/homeData'
-import { useState } from 'react'
+import { categories, gamesByProvider, providers } from '../data/homeData'
+import { useEffect, useRef, useState } from 'react'
 
 export function HomePage({ onLogout, playIntro = false }) {
   const [isContactOpen, setIsContactOpen] = useState(false)
+  const [selectedProviderIndex, setSelectedProviderIndex] = useState(0)
+  const [connectorGeometry, setConnectorGeometry] = useState({
+    top: 300,
+    height: 276,
+    dotY: 246,
+    targetY: 13,
+    path: 'M24 246 H48 C62 246 70 238 70 224 V26 C70 18 78 13 94 13',
+  })
+  const providerLayoutRef = useRef(null)
+  const gamePanelRef = useRef(null)
+  const providerItemRefs = useRef([])
+  const selectedProvider = providers[selectedProviderIndex]
+  const selectedGames = gamesByProvider[selectedProvider.name] || []
+
+  useEffect(() => {
+    const updateConnectorPosition = () => {
+      const layout = providerLayoutRef.current
+      const gamePanel = gamePanelRef.current
+      const item = providerItemRefs.current[selectedProviderIndex]
+
+      if (!layout || !gamePanel || !item) {
+        return
+      }
+
+      const layoutRect = layout.getBoundingClientRect()
+      const gamePanelRect = gamePanel.getBoundingClientRect()
+      const itemRect = item.getBoundingClientRect()
+      const itemCenter = itemRect.top - layoutRect.top + itemRect.height / 2
+      const gameTop = gamePanelRect.top - layoutRect.top + 28
+      const gameBottom = gamePanelRect.bottom - layoutRect.top - 28
+      const targetCenter = Math.min(Math.max(itemCenter, gameTop), gameBottom)
+      const top = Math.min(itemCenter, targetCenter) - 22
+      const height = Math.abs(itemCenter - targetCenter) + 44
+      const dotY = itemCenter - top
+      const targetY = targetCenter - top
+      const verticalDistance = Math.abs(targetY - dotY)
+      let path = `M24 ${dotY} H94`
+
+      if (verticalDistance > 18) {
+        const direction = targetY > dotY ? 1 : -1
+        const dotBendY = dotY + direction * 22
+        const targetBendY = targetY - direction * 26
+        const targetCurveY = targetY - direction * 12
+        path = `M24 ${dotY} H48 C62 ${dotY} 70 ${dotY} 70 ${dotBendY} V${targetBendY} C70 ${targetCurveY} 78 ${targetY} 94 ${targetY}`
+      }
+
+      setConnectorGeometry({ top, height, dotY, targetY, path })
+    }
+
+    updateConnectorPosition()
+    window.addEventListener('resize', updateConnectorPosition)
+
+    return () => window.removeEventListener('resize', updateConnectorPosition)
+  }, [selectedProviderIndex, selectedGames.length])
 
   return (
     <main className={playIntro ? 'home-page home-intro' : 'home-page'}>
@@ -58,7 +112,7 @@ export function HomePage({ onLogout, playIntro = false }) {
       </section>
 
       <section className="home-section providers-section">
-        <div className="provider-layout">
+        <div className="provider-layout" ref={providerLayoutRef}>
           <div className="provider-sidebar">
             <div className="section-copy">
               <p className="eyebrow">Integrate. Launch. Win.</p>
@@ -68,7 +122,16 @@ export function HomePage({ onLogout, playIntro = false }) {
 
             <div className="provider-list">
               {providers.map((provider, index) => (
-                <button className={index === 0 ? 'provider-item active' : 'provider-item'} type="button" key={provider.name}>
+                <button
+                  className={index === selectedProviderIndex ? 'provider-item active' : 'provider-item'}
+                  type="button"
+                  key={provider.name}
+                  onClick={() => setSelectedProviderIndex(index)}
+                  aria-pressed={index === selectedProviderIndex}
+                  ref={(node) => {
+                    providerItemRefs.current[index] = node
+                  }}
+                >
                   <span className="provider-logo-wrap">
                     <img src={provider.image} alt={provider.name} />
                   </span>
@@ -78,21 +141,36 @@ export function HomePage({ onLogout, playIntro = false }) {
             </div>
           </div>
 
-          <div className="provider-connector" aria-hidden="true">
-            <span className="provider-connector-dot" />
-            <svg viewBox="0 0 96 276" focusable="false">
-              <path d="M24 246 H48 C62 246 70 238 70 224 V26 C70 18 78 13 94 13" />
-              <path className="provider-connector-arrow" d="M80 4 L96 13 L80 22 Z" />
+          <div
+            className="provider-connector"
+            style={{ top: `${connectorGeometry.top}px`, height: `${connectorGeometry.height}px` }}
+            aria-hidden="true"
+          >
+            <svg viewBox={`0 0 96 ${connectorGeometry.height}`} focusable="false">
+              <circle className="provider-connector-dot" cx="24" cy={connectorGeometry.dotY} r="7" />
+              <path
+                id="provider-connector-route"
+                d={connectorGeometry.path}
+              />
+              <circle className="provider-spark" r="5">
+                <animateMotion dur="2.8s" repeatCount="indefinite" rotate="auto">
+                  <mpath href="#provider-connector-route" />
+                </animateMotion>
+              </circle>
+              <path
+                className="provider-connector-arrow"
+                d={`M80 ${connectorGeometry.targetY - 9} L96 ${connectorGeometry.targetY} L80 ${connectorGeometry.targetY + 9} Z`}
+              />
             </svg>
           </div>
 
-          <div className="game-panel">
+          <div className="game-panel" ref={gamePanelRef}>
             <div className="game-panel-header">
-              <strong>JDB</strong>
-              <span>83 Games</span>
+              <strong>{selectedProvider.name}</strong>
+              <span>{selectedProvider.count}</span>
             </div>
             <div className="game-grid">
-              {games.map((game, index) => (
+              {selectedGames.map((game, index) => (
                 <article className="game-card" key={`${game.label}-${index}`}>
                   <div className="game-art">
                     <img src={game.image} alt={game.label} />
